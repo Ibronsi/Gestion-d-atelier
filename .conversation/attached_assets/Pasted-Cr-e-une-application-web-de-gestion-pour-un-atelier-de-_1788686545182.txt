@@ -1,0 +1,19 @@
+Crée une application web de gestion pour un atelier de couture (tailleur cousant pour hommes et femmes). Stack : React + TypeScript + Tailwind CSS pour le frontend, Node.js/Express pour le backend, PostgreSQL pour la base de données.
+Contexte : l'utilisateur principal est un tailleur qui n'est pas technique, travaille souvent depuis son téléphone, parfois avec une connexion internet instable. L'app doit être simple, rapide, et lisible même sur petit écran. Devise en FCFA.
+Modèle de données :
+Client : nom, téléphone, notes libres, date de création
+Mensurations : liées au client, avec historique — chaque nouvelle prise de mesure est enregistrée avec une date, sans écraser les précédentes, pour garder une trace de l'évolution
+Commande : liée à un client, catégorie (homme/femme), description du modèle, tissu utilisé, prix total (FCFA), acompte versé, reste à payer (calculé automatiquement), date de livraison prévue, statut, photo(s) associée(s)
+Statuts de commande (dans cet ordre) : Mesure prise → Tissu acheté → En couture → Essayage → Prêt → Livré
+Portfolio : galerie de photos de modèles réalisés, catégorisée homme/femme, indépendante des commandes clients
+Utilisateurs : rôle Admin (tailleur, accès complet) et rôle Employé/Apprenti (accès limité : peut voir et changer le statut des commandes, mais ne voit pas les prix ni les infos clients sensibles). L'interface pour gérer les employés peut être basique au départ, mais la distinction de rôle doit exister dans la base de données dès la conception.
+Écrans nécessaires :
+Tableau de bord : nombre de commandes en cours par statut, liste des essayages/livraisons prévus dans les 7 prochains jours
+Liste des clients : recherche par nom ou téléphone, bouton "ajouter un client"
+Fiche client : infos + historique de ses commandes + historique de ses mensurations (avec dates)
+Liste des commandes : filtrable par statut et par catégorie homme/femme, changement de statut possible directement depuis la liste
+Fiche commande : tous les détails + upload photo + historique des changements de statut + bouton "générer un reçu" (nom client, description, prix, acompte, reste à payer, imprimable ou partageable en PDF/image)
+Galerie/portfolio : grille de photos filtrable homme/femme, upload facile
+Gestion des erreurs réseau : afficher des messages clairs en cas de perte de connexion ou d'échec de sauvegarde (ex. "Connexion perdue, vos modifications n'ont pas été enregistrées, réessayez"), jamais d'échec silencieux qui ferait perdre des données sans prévenir l'utilisateur.
+Design : sobre, professionnel, couleurs neutres avec un accent (bleu nuit ou bordeaux), typographie claire, boutons larges et faciles à toucher au doigt. Privilégier des cartes (cards) plutôt que des tableaux denses pour les listes.
+Priorité de développement : d'abord Client + Mensurations + Commande + changement de statut, ensuite le tableau de bord et le reçu, puis la galerie/portfolio et enfin la distinction de rôles.

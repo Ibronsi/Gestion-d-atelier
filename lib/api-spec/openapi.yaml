@@ -1,36 +1,425 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API de gestion d'un atelier de couture
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: dashboard
+  - name: clients
+  - name: measurements
+  - name: orders
+  - name: portfolio
+  - name: users
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
-      summary: Health check
-      description: Returns server health status
+      summary: Vérifie la disponibilité du service
       responses:
         "200":
-          description: Healthy
+          description: Service disponible
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Résumé de l'activité de l'atelier
+      responses:
+        "200":
+          description: Résumé du tableau de bord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: Recherche et liste les clients
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Liste des clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+    post:
+      operationId: createClient
+      tags: [clients]
+      summary: Ajoute un client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: Client créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+  /clients/{clientId}:
+    get:
+      operationId: getClient
+      tags: [clients]
+      summary: Affiche la fiche client
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: Fiche client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /clients/{clientId}/measurements:
+    post:
+      operationId: createMeasurement
+      tags: [measurements]
+      summary: Enregistre une nouvelle prise de mensurations
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MeasurementInput"
+      responses:
+        "201":
+          description: Mensurations enregistrées
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Measurement"
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: Liste les commandes
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Category"
+      responses:
+        "200":
+          description: Liste des commandes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Crée une commande
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Commande créée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: Affiche une commande
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Détail de la commande
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /orders/{orderId}/status:
+    patch:
+      operationId: updateOrderStatus
+      tags: [orders]
+      summary: Change le statut d'une commande
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStatusInput"
+      responses:
+        "200":
+          description: Commande mise à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+  /portfolio:
+    get:
+      operationId: listPortfolio
+      tags: [portfolio]
+      summary: Liste les modèles du portfolio
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Category"
+      responses:
+        "200":
+          description: Modèles du portfolio
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PortfolioItem"
+    post:
+      operationId: createPortfolioItem
+      tags: [portfolio]
+      summary: Ajoute un modèle au portfolio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PortfolioInput"
+      responses:
+        "201":
+          description: Modèle ajouté
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioItem"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: Liste les utilisateurs de l'atelier
+      responses:
+        "200":
+          description: Utilisateurs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
 components:
+  parameters:
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: integer
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: integer
+  responses:
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
-
+      required: [status]
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    Category:
+      type: string
+      enum: [homme, femme]
+    UserRole:
+      type: string
+      enum: [admin, employe]
+    OrderStatus:
+      type: string
+      enum: [mesure_prise, tissu_achete, en_couture, essayage, pret, livre]
+    Client:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string }
+        notes: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+        orderCount: { type: integer }
+      required: [id, name, phone, notes, createdAt, orderCount]
+    ClientInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        phone: { type: string, minLength: 1 }
+        notes: { type: string }
+      required: [name, phone]
+    Measurement:
+      type: object
+      properties:
+        id: { type: integer }
+        clientId: { type: integer }
+        takenAt: { type: string, format: date-time }
+        values:
+          type: object
+          additionalProperties: { type: string }
+      required: [id, clientId, takenAt, values]
+    MeasurementInput:
+      type: object
+      properties:
+        values:
+          type: object
+          additionalProperties: { type: string }
+      required: [values]
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        clientId: { type: integer }
+        clientName: { type: string }
+        category: { $ref: "#/components/schemas/Category" }
+        description: { type: string }
+        fabric: { type: ["string", "null"] }
+        totalPrice: { type: integer }
+        deposit: { type: integer }
+        remaining: { type: integer }
+        deliveryDate: { type: ["string", "null"], format: date }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        createdAt: { type: string, format: date-time }
+      required: [id, clientId, clientName, category, description, fabric, totalPrice, deposit, remaining, deliveryDate, status, createdAt]
+    OrderInput:
+      type: object
+      properties:
+        clientId: { type: integer }
+        category: { $ref: "#/components/schemas/Category" }
+        description: { type: string, minLength: 1 }
+        fabric: { type: string }
+        totalPrice: { type: integer, minimum: 0 }
+        deposit: { type: integer, minimum: 0 }
+        deliveryDate: { type: string, format: date }
+      required: [clientId, category, description, totalPrice, deposit]
+    OrderStatusInput:
+      type: object
+      properties:
+        status: { $ref: "#/components/schemas/OrderStatus" }
+      required: [status]
+    StatusHistory:
+      type: object
+      properties:
+        id: { type: integer }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        changedAt: { type: string, format: date-time }
+      required: [id, status, changedAt]
+    OrderDetail:
+      allOf:
+        - $ref: "#/components/schemas/Order"
+        - type: object
+          properties:
+            clientPhone: { type: string }
+            clientNotes: { type: ["string", "null"] }
+            statusHistory:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatusHistory"
+            measurements:
+              type: array
+              items:
+                $ref: "#/components/schemas/Measurement"
+          required: [clientPhone, clientNotes, statusHistory, measurements]
+    ClientDetail:
+      allOf:
+        - $ref: "#/components/schemas/Client"
+        - type: object
+          properties:
+            orders:
+              type: array
+              items:
+                $ref: "#/components/schemas/Order"
+            measurements:
+              type: array
+              items:
+                $ref: "#/components/schemas/Measurement"
+          required: [orders, measurements]
+    Dashboard:
+      type: object
+      properties:
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+        upcoming:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        totalRevenue: { type: integer }
+        totalOutstanding: { type: integer }
+      required: [counts, upcoming, totalRevenue, totalOutstanding]
+    PortfolioItem:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        category: { $ref: "#/components/schemas/Category" }
+        imageUrl: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, title, category, imageUrl, createdAt]
+    PortfolioInput:
+      type: object
+      properties:
+        title: { type: string, minLength: 1 }
+        category: { $ref: "#/components/schemas/Category" }
+        imageUrl: { type: string, minLength: 1 }
+      required: [title, category, imageUrl]
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+      required: [id, name, role]

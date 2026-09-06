@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Atelier Couture"
+description = "Application mobile-first de gestion d'atelier de couture pour suivre les clients, les mensurations, les commandes et leur avancement en FCFA."
+version = "1.0.0"
+id = "artifacts/atelier-couture"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18655
+
+[services.development]
+run = "pnpm --filter @workspace/atelier-couture run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/atelier-couture", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/atelier-couture/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18655"
+BASE_PATH = "/"

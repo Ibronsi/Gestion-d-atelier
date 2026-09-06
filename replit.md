@@ -1,6 +1,6 @@
-# [Project name]
+# Atelier Couture
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Application mobile-first de gestion d'un atelier de couture : clients, mensurations historiques, commandes, avancement, reçus, portfolio et équipe.
 
 ## Run & Operate
 
@@ -22,23 +22,34 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/atelier-couture` — application React + Vite, routes et interface mobile-first
+- `artifacts/api-server/src/routes/atelier.ts` — routes métier clients, mensurations, commandes, dashboard, portfolio et équipe
+- `lib/api-spec/openapi.yaml` — contrat API source de vérité
+- `lib/db/src/schema/index.ts` — tables PostgreSQL/Drizzle
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Les dates de livraison sont stockées comme des dates calendaires PostgreSQL pour éviter les décalages de fuseau horaire.
+- Les mensurations sont append-only : chaque prise est historisée avec sa propre date.
+- Le reste à payer n'est pas stocké : il est calculé comme prix total moins acompte dans les réponses API.
+- L'interface utilise les hooks générés depuis OpenAPI afin de garder les formulaires et le serveur alignés.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Tableau de bord des commandes par statut, encaissements et échéances à 7 jours
+- Recherche de clients, fiche client, commandes et historique des mensurations
+- Liste de commandes filtrable avec changement de statut rapide
+- Fiche commande avec historique, montant restant et reçu imprimable
+- Portfolio filtrable homme/femme et équipe avec rôles admin/employé
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Interface en français, optimisée pour petit écran, avec montants en FCFA.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Après une modification d'OpenAPI, lancer `pnpm --filter @workspace/api-spec run codegen` avant le typecheck.
+- Les workflows gérés sont `artifacts/api-server: API Server` et `artifacts/atelier-couture: web`.
 
 ## Pointers
 
