@@ -2,17 +2,42 @@
   "name": "workspace",
   "version": "0.0.0",
   "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "artifacts/atelier-couture",
+    "artifacts/api-server",
+    "lib/api-client-react",
+    "lib/api-zod",
+    "lib/db"
+  ],
   "scripts": {
-    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
+    "dev": "tsx server.ts",
+    "build:client": "npm run build --workspace=@workspace/atelier-couture",
+    "build:server": "npm run build --workspace=@workspace/api-server",
+    "build": "npm run build:client && npm run build:server",
+    "start": "NODE_ENV=production tsx server.ts",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "npm run typecheck:libs && npm run typecheck --workspace=@workspace/api-server && npm run typecheck --workspace=@workspace/atelier-couture",
+    "lint": "npm run typecheck"
   },
   "private": true,
   "dependencies": {
-    "@replit/connectors-sdk": "^0.4.1"
+    "@types/cors": "^2.8.19",
+    "@types/pg": "^8.23.1",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.2.1",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.21.0",
+    "vite": "^7.3.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "prettier": "^3.9.6",
     "typescript": "~5.9.3"
   }

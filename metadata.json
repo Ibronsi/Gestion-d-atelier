@@ -1,0 +1,5 @@
+{
+  "name": "Atelier Couture",
+  "description": "Application de gestion pour un atelier de couture : clients, mensurations historiques, commandes, suivi d'avancement, reçus, portfolio et équipe.",
+  "requestFramePermissions": []
+}
