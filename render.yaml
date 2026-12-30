@@ -3,7 +3,7 @@ services:
     name: atelier-couture
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:client
+    buildCommand: npm install --include=dev && npm run build:client
     startCommand: npm start
     healthCheckPath: /api/healthz
     envVars:
