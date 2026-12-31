@@ -90,6 +90,7 @@ export const orders = pgTable('orders', {
   deposit: integer('deposit').notNull().default(0),
   deliveryDate: date('delivery_date', { mode: 'string' }),
   status: orderStatusEnum('status').notNull().default('mesure_prise'),
+  trackingToken: text('tracking_token'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -214,9 +214,91 @@ async function fetchOrderViews(workshopId: number, extraWhere?: SQL) {
   return rows.map(({ order, clientName }) => orderView(order, clientName));
 }
 
+const trackingTokenRegex = /^[A-Za-z0-9_-]{20,64}$/;
+
+function generateTrackingToken(): string {
+  return crypto.randomBytes(18).toString('base64url');
+}
+
 // Public health check
 router.get('/healthz', (_req: Request, res: Response) => {
   res.json({ status: 'ok' });
+});
+
+// Public client-facing order tracking endpoint (no login required, strictly minimal fields)
+router.get('/public/tracking/:token', async (req: Request, res: Response): Promise<void> => {
+  const token = typeof req.params.token === 'string' ? req.params.token.trim() : '';
+  if (!trackingTokenRegex.test(token)) {
+    res.status(404).json({ error: 'Lien de suivi introuvable ou expiré.' });
+    return;
+  }
+  try {
+    const [row] = await db
+      .select({
+        order: {
+          id: orders.id,
+          workshopId: orders.workshopId,
+          category: orders.category,
+          description: orders.description,
+          fabric: orders.fabric,
+          totalPrice: orders.totalPrice,
+          deposit: orders.deposit,
+          deliveryDate: orders.deliveryDate,
+          status: orders.status,
+          createdAt: orders.createdAt,
+        },
+        clientName: clients.name,
+        workshop: {
+          name: workshops.name,
+          phone: workshops.phone,
+          address: workshops.address,
+          currency: workshops.currency,
+        },
+      })
+      .from(orders)
+      .innerJoin(clients, and(eq(orders.clientId, clients.id), eq(clients.workshopId, orders.workshopId)))
+      .innerJoin(workshops, eq(orders.workshopId, workshops.id))
+      .where(eq(orders.trackingToken, token));
+
+    if (!row) {
+      res.status(404).json({ error: 'Lien de suivi introuvable ou expiré.' });
+      return;
+    }
+
+    const history = await db
+      .select({
+        status: orderStatusHistory.status,
+        changedAt: orderStatusHistory.changedAt,
+      })
+      .from(orderStatusHistory)
+      .where(
+        and(
+          eq(orderStatusHistory.orderId, row.order.id),
+          eq(orderStatusHistory.workshopId, row.order.workshopId),
+        ),
+      )
+      .orderBy(desc(orderStatusHistory.changedAt));
+
+    res.json({
+      workshop: row.workshop,
+      order: {
+        id: row.order.id,
+        clientName: row.clientName,
+        category: row.order.category,
+        description: row.order.description,
+        fabric: row.order.fabric,
+        status: row.order.status,
+        deliveryDate: row.order.deliveryDate,
+        totalPrice: row.order.totalPrice,
+        deposit: row.order.deposit,
+        remaining: Math.max(0, row.order.totalPrice - row.order.deposit),
+        createdAt: row.order.createdAt,
+      },
+      statusHistory: history,
+    });
+  } catch (err) {
+    handleDbError(res, 'Public tracking lookup failed', err);
+  }
 });
 
 // Session inspection & SaaS workshop onboarding (Firebase token only)
@@ -687,6 +769,7 @@ router.post('/orders', async (req: AuthRequest, res: Response): Promise<void> =>
           totalPrice: parsed.data.totalPrice,
           deposit: parsed.data.deposit,
           deliveryDate: parsed.data.deliveryDate,
+          trackingToken: generateTrackingToken(),
         })
         .returning();
 
@@ -745,6 +828,15 @@ router.get('/orders/:orderId', async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
+    let activeToken = row.order.trackingToken;
+    if (!activeToken) {
+      activeToken = generateTrackingToken();
+      await db
+        .update(orders)
+        .set({ trackingToken: activeToken })
+        .where(and(eq(orders.id, row.order.id), eq(orders.workshopId, workshopId)));
+    }
+
     const statusHistory = await db
       .select()
       .from(orderStatusHistory)
@@ -774,7 +866,7 @@ router.get('/orders/:orderId', async (req: AuthRequest, res: Response): Promise<
       .orderBy(desc(payments.paidAt));
 
     res.json({
-      ...orderView(row.order, row.clientName),
+      ...orderView({ ...row.order, trackingToken: activeToken }, row.clientName),
       clientPhone: row.clientPhone,
       clientNotes: row.clientNotes,
       statusHistory,
@@ -872,6 +964,33 @@ router.patch(
       res.json(updated);
     } catch (err) {
       handleDbError(res, 'Update order status failed', err);
+    }
+  },
+);
+
+router.post(
+  '/orders/:orderId/tracking-token',
+  requireAdmin,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    const orderId = parseId(req.params.orderId);
+    if (!orderId) {
+      res.status(400).json({ error: 'Identifiant commande invalide' });
+      return;
+    }
+    try {
+      const trackingToken = generateTrackingToken();
+      const [updated] = await db
+        .update(orders)
+        .set({ trackingToken })
+        .where(and(eq(orders.id, orderId), eq(orders.workshopId, req.workshopId!)))
+        .returning({ id: orders.id, trackingToken: orders.trackingToken });
+      if (!updated) {
+        res.status(404).json({ error: 'Commande introuvable' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      handleDbError(res, 'Regenerate tracking token failed', err);
     }
   },
 );

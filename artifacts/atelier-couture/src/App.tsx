@@ -14,6 +14,8 @@ import {
   ChevronDown,
   CircleAlert,
   ClipboardList,
+  Copy,
+  ExternalLink,
   ImagePlus,
   Images,
   LayoutDashboard,
@@ -21,6 +23,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageCircle,
   PackageOpen,
   Pencil,
   Phone,
@@ -48,6 +51,7 @@ import {
   api,
   checkHealth,
   compressImageFile,
+  getPublicTracking,
   isSafeImageUrl,
   type AppUser,
   type Category,
@@ -163,6 +167,51 @@ function initials(name = '') {
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   return 'Une erreur est survenue. Veuillez réessayer.';
+}
+
+function buildTrackingUrl(token?: string | null): string {
+  if (!token) return '';
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  return `${window.location.origin}${base}/suivi/${encodeURIComponent(token)}`;
+}
+
+function buildWhatsAppUrl(phone: string | null | undefined, message: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  const encoded = encodeURIComponent(message);
+  return digits.length >= 8
+    ? `https://wa.me/${digits}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
+function buildClientStatusMessage(params: {
+  workshopName: string;
+  clientName: string;
+  description: string;
+  status: string;
+  deliveryDate?: string | null;
+  remaining: number;
+  currency: string;
+  trackingUrl?: string;
+}): string {
+  const lines = [
+    `Bonjour ${params.clientName},`,
+    `Voici les nouvelles de votre commande chez *${params.workshopName}* :`,
+    `• Pièce : ${params.description}`,
+    `• État actuel : *${statusLabels[params.status] ?? params.status}*`,
+  ];
+  if (params.deliveryDate) {
+    lines.push(`• Livraison prévue : ${formatDate(params.deliveryDate)}`);
+  }
+  lines.push(
+    params.remaining > 0
+      ? `• Reste à payer : ${formatMoney(params.remaining, params.currency)}`
+      : '• Paiement : Soldé ✓',
+  );
+  if (params.trackingUrl) {
+    lines.push('', `Suivez l’avancement en direct ici :`, params.trackingUrl);
+  }
+  lines.push('', `Merci pour votre confiance — ${params.workshopName}`);
+  return lines.join('\n');
 }
 
 interface PendingOnboarding {
@@ -2043,6 +2092,41 @@ function OrderDetailPage() {
     },
   });
 
+  const regenerateTracking = useMutation({
+    mutationFn: () => api.regenerateTrackingToken(orderId),
+    onSuccess: () => {
+      invalidateAll();
+      setNotice('Nouveau lien de suivi généré. L’ancien lien est désactivé.');
+    },
+  });
+
+  const trackingUrl = buildTrackingUrl(order.data?.trackingToken);
+  const whatsappUrl = order.data
+    ? buildWhatsAppUrl(
+        order.data.clientPhone,
+        buildClientStatusMessage({
+          workshopName: workshop?.name || 'Atelier Couture',
+          clientName: order.data.clientName,
+          description: order.data.description,
+          status: order.data.status,
+          deliveryDate: order.data.deliveryDate,
+          remaining: order.data.remaining,
+          currency,
+          trackingUrl,
+        }),
+      )
+    : '';
+
+  const copyTrackingLink = async () => {
+    if (!trackingUrl) return;
+    try {
+      await navigator.clipboard.writeText(trackingUrl);
+      setNotice('Lien de suivi copié dans le presse-papiers.');
+    } catch {
+      setNotice('Impossible de copier automatiquement. Ouvrez le lien pour le partager.');
+    }
+  };
+
   const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -2071,6 +2155,7 @@ function OrderDetailPage() {
     (removeOrder.isError && errorMessage(removeOrder.error)) ||
     (addPayment.isError && errorMessage(addPayment.error)) ||
     (removePayment.isError && errorMessage(removePayment.error)) ||
+    (regenerateTracking.isError && errorMessage(regenerateTracking.error)) ||
     '';
 
   return (
@@ -2093,6 +2178,11 @@ function OrderDetailPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               Commande #{order.data.id} · Édité le {formatDate(new Date().toISOString())}
             </p>
+            {trackingUrl && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Suivi en ligne : {trackingUrl}
+              </p>
+            )}
           </div>
           <Link
             href="/orders"
@@ -2346,6 +2436,63 @@ function OrderDetailPage() {
                   {formatDate(order.data.deliveryDate)}
                 </p>
               </div>
+              <section className="no-print rounded-2xl border border-border bg-card p-5 sm:p-6">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+                  Informer le client
+                </p>
+                <h2 className="mt-1 font-display text-2xl">WhatsApp & suivi public</h2>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  Envoyez l’état actuel de la commande et son lien de suivi privé sans que le
+                  client ait besoin de créer de compte.
+                </p>
+                <div className="mt-4 flex flex-col gap-2.5">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-share-whatsapp"
+                    className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 text-sm font-semibold text-[#0b3319] shadow-sm transition hover:opacity-95"
+                  >
+                    <MessageCircle size={17} /> Envoyer sur WhatsApp
+                  </a>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={copyTrackingLink}
+                      disabled={!trackingUrl}
+                      data-testid="button-copy-tracking-link"
+                      className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted disabled:opacity-50"
+                    >
+                      <Copy size={14} /> Copier le lien
+                    </button>
+                    {trackingUrl && (
+                      <a
+                        href={trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="link-preview-tracking"
+                        className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground transition hover:bg-muted"
+                      >
+                        <ExternalLink size={14} /> Aperçu
+                      </a>
+                    )}
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => regenerateTracking.mutate()}
+                      disabled={regenerateTracking.isPending}
+                      data-testid="button-regenerate-tracking"
+                      className="mt-1 flex min-h-9 items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                    >
+                      <RefreshCcw size={12} />
+                      {regenerateTracking.isPending
+                        ? 'Renouvellement…'
+                        : 'Renouveler le lien (désactive l’ancien)'}
+                    </button>
+                  )}
+                </div>
+              </section>
             </aside>
           </div>
           {editOpen && (
@@ -3225,14 +3372,230 @@ function AuthenticatedApp() {
   );
 }
 
+function PublicTrackingPage() {
+  const params = useParams<{ token: string }>();
+  const token = params.token || '';
+  const tracking = useQuery({
+    queryKey: ['public-tracking', token],
+    queryFn: () => getPublicTracking(token),
+    enabled: token.length >= 20,
+    retry: false,
+  });
+
+  if (tracking.isLoading) {
+    return (
+      <div className="paper-grid flex min-h-[100dvh] items-center justify-center bg-background px-5">
+        <div className="flex items-center gap-3 text-sm font-semibold text-muted-foreground">
+          <Scissors className="animate-pulse text-primary" size={22} />
+          <span>Chargement de votre commande…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (tracking.isError || !tracking.data) {
+    return (
+      <div className="paper-grid flex min-h-[100dvh] items-center justify-center bg-background px-5 py-10">
+        <div className="w-full max-w-md rounded-[28px] border border-border bg-card p-8 text-center shadow-lg">
+          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+            <CircleAlert size={22} />
+          </span>
+          <h1 className="font-display text-2xl text-foreground">Lien de suivi introuvable</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Ce lien est peut-être incorrect ou a été renouvelé par votre atelier. Demandez-leur un
+            nouveau lien de suivi.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const { workshop, order, statusHistory } = tracking.data;
+  const activeStep = statuses.indexOf(order.status);
+  const workshopWaUrl = workshop.phone
+    ? buildWhatsAppUrl(
+        workshop.phone,
+        `Bonjour ${workshop.name}, j’ai une question concernant ma commande #${order.id} (${order.description}).`,
+      )
+    : '';
+
+  return (
+    <div className="paper-grid min-h-[100dvh] bg-background px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <header className="rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                <Scissors size={21} strokeWidth={1.8} />
+              </span>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-accent">
+                  Suivi de commande
+                </p>
+                <p className="font-display text-2xl leading-tight text-foreground sm:text-3xl">
+                  {workshop.name}
+                </p>
+                {workshop.address && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{workshop.address}</p>
+                )}
+              </div>
+            </div>
+            <StatusPill status={order.status} />
+          </div>
+          <div className="mt-6 border-t border-border pt-5">
+            <p className="text-[11px] font-semibold text-muted-foreground">
+              Commande #{order.id} · {order.clientName}
+            </p>
+            <h1
+              data-testid="text-public-order-title"
+              className="mt-1 font-display text-3xl leading-tight text-foreground"
+            >
+              {order.description}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {categoryLabel(order.category)}
+              {order.fabric ? ` · ${order.fabric}` : ''}
+              {' · '}
+              Livraison prévue : <strong className="text-foreground">{formatDate(order.deliveryDate)}</strong>
+            </p>
+          </div>
+        </header>
+
+        <section className="rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+            Avancement de la confection
+          </p>
+          <ol className="mt-5 space-y-3">
+            {statuses.map((step, index) => {
+              const done = index <= activeStep;
+              const current = index === activeStep;
+              return (
+                <li
+                  key={step}
+                  className={`flex items-center gap-3.5 rounded-2xl border px-4 py-3 ${
+                    current
+                      ? 'border-primary/40 bg-primary/5'
+                      : done
+                        ? 'border-border/70 bg-muted/40'
+                        : 'border-border/40 opacity-55'
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      done
+                        ? 'bg-primary text-primary-foreground'
+                        : 'border border-border bg-background text-muted-foreground'
+                    }`}
+                  >
+                    {done ? <CheckCircle2 size={15} /> : index + 1}
+                  </span>
+                  <span className={`text-sm ${current ? 'font-bold text-foreground' : 'font-medium'}`}>
+                    {statusLabels[step]}
+                  </span>
+                  {current && (
+                    <span className="ml-auto text-[10px] font-bold uppercase tracking-wider text-accent">
+                      En cours
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <section className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-[24px] border border-border bg-card p-6 shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+              Situation de paiement
+            </p>
+            <div className="mt-4 space-y-2.5 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Total</span>
+                <span className="font-semibold">{formatMoney(order.totalPrice, workshop.currency)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Déjà payé</span>
+                <span className="font-semibold">{formatMoney(order.deposit, workshop.currency)}</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2.5 text-base font-bold">
+                <span>Reste à payer</span>
+                <span className={order.remaining === 0 ? 'text-[#3f5d45]' : 'text-foreground'}>
+                  {order.remaining === 0
+                    ? 'Soldé ✓'
+                    : formatMoney(order.remaining, workshop.currency)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-[24px] border border-border bg-card p-6 shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+              Contacter l’atelier
+            </p>
+            <p className="mt-2 font-display text-xl text-foreground">{workshop.name}</p>
+            {workshop.phone ? (
+              <div className="mt-4 flex flex-col gap-2.5">
+                <a
+                  href={`tel:${workshop.phone}`}
+                  className="flex min-h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-xs font-semibold text-foreground transition hover:bg-muted"
+                >
+                  <Phone size={14} /> Appeler ({workshop.phone})
+                </a>
+                {workshopWaUrl && (
+                  <a
+                    href={workshopWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 text-xs font-semibold text-[#0b3319] transition hover:opacity-95"
+                  >
+                    <MessageCircle size={15} /> Écrire sur WhatsApp
+                  </a>
+                )}
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Numéro de contact non renseigné par l’atelier.
+              </p>
+            )}
+          </div>
+        </section>
+
+        {statusHistory.length > 0 && (
+          <section className="rounded-[24px] border border-border bg-card p-6 shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
+              Historique des étapes
+            </p>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {statusHistory.map((item, idx) => (
+                <li
+                  key={`${item.status}-${item.changedAt}-${idx}`}
+                  className="flex items-center justify-between border-b border-border/50 pb-2 last:border-0 last:pb-0"
+                >
+                  <span className="font-medium">{statusLabels[item.status] ?? item.status}</span>
+                  <span className="text-xs text-muted-foreground">{formatDate(item.changedAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <AuthenticatedApp />
-        </WouterRouter>
-      </AuthProvider>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+        <Switch>
+          <Route path="/suivi/:token" component={PublicTrackingPage} />
+          <Route>
+            <AuthProvider>
+              <AuthenticatedApp />
+            </AuthProvider>
+          </Route>
+        </Switch>
+      </WouterRouter>
       <Toaster />
     </QueryClientProvider>
   );

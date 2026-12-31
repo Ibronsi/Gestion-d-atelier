@@ -83,7 +83,34 @@ export interface OrderSummary {
   remaining: number;
   deliveryDate: string | null;
   status: OrderStatus;
+  trackingToken?: string | null;
   createdAt: string;
+}
+
+export interface PublicTrackingResponse {
+  workshop: {
+    name: string;
+    phone: string | null;
+    address: string | null;
+    currency: string;
+  };
+  order: {
+    id: number;
+    clientName: string;
+    category: Category;
+    description: string;
+    fabric: string | null;
+    status: OrderStatus;
+    deliveryDate: string | null;
+    totalPrice: number;
+    deposit: number;
+    remaining: number;
+    createdAt: string;
+  };
+  statusHistory: {
+    status: OrderStatus;
+    changedAt: string;
+  }[];
 }
 
 export interface PaymentItem {
@@ -150,6 +177,20 @@ export async function checkHealth(): Promise<{ status: string }> {
   const res = await fetch(`${API_BASE}/api/healthz`);
   if (!res.ok) throw new Error('Indisponible');
   return res.json();
+}
+
+export async function getPublicTracking(token: string): Promise<PublicTrackingResponse> {
+  const res = await fetch(`${API_BASE}/api/public/tracking/${encodeURIComponent(token)}`);
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json') ? await res.json() : null;
+  if (!res.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : 'Lien de suivi introuvable ou expiré.';
+    throw new Error(message);
+  }
+  return data as PublicTrackingResponse;
 }
 
 export const api = {
@@ -249,6 +290,10 @@ export const api = {
     request<OrderSummary>(`/api/orders/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    }),
+  regenerateTrackingToken: (id: number) =>
+    request<{ id: number; trackingToken: string }>(`/api/orders/${id}/tracking-token`, {
+      method: 'POST',
     }),
   deleteOrder: (id: number) =>
     request<{ deleted: true; id: number }>(`/api/orders/${id}`, {

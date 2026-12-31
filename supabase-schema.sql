@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   deposit integer NOT NULL DEFAULT 0,
   delivery_date date,
   status public.order_status NOT NULL DEFAULT 'mesure_prise',
+  tracking_token text UNIQUE,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
